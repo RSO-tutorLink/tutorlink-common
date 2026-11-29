@@ -44,9 +44,11 @@ tokens from `localhost:8080`, while services reach Keycloak as `keycloak:8080`.
 from contextlib import asynccontextmanager
 from tutorlink_common import CommonSettings, check_postgres, check_rabbitmq, create_app
 
+
 class Settings(CommonSettings):
     database_url: str = Field(default="postgresql+asyncpg://...", description="Database URL.")
     rabbitmq_url: str = Field(default="amqp://guest:guest@rabbitmq:5672/", description="Broker.")
+
 
 @asynccontextmanager
 async def lifespan(app):
@@ -55,6 +57,7 @@ async def lifespan(app):
     yield
     await consumer.stop()
     await publisher.close()
+
 
 app = create_app(
     "Booking Service",
@@ -107,6 +110,7 @@ async def confirm(...):
 ```python
 from tutorlink_common import Page, PageParams
 
+
 @router.get("/sessions")
 async def list_sessions(params: PageParams = Depends()) -> Page[Session]:
     rows, total = await service.list(offset=params.offset, limit=params.limit)
@@ -119,6 +123,7 @@ async def list_sessions(params: PageParams = Depends()) -> Page[Session]:
 
 ```python
 from tutorlink_common import CurrentUser, get_current_user, get_optional_user, require_roles
+
 
 async def me(user: CurrentUser = Depends(get_current_user)): ...
 async def update_offer(user: CurrentUser = Depends(require_roles("tutor"))): ...
@@ -152,9 +157,9 @@ raises `ValueError`.
 ```python
 from tutorlink_common.events import RabbitMQPublisher
 
-publisher = RabbitMQPublisher(settings.rabbitmq_url)   # connect()/close() in lifespan
+publisher = RabbitMQPublisher(settings.rabbitmq_url)  # connect()/close() in lifespan
 async with session.begin():
-    ...                                                 # save the session
+    ...  # save the session
 await publisher.publish("session.booked", "SessionBooked", {...})
 ```
 
@@ -173,11 +178,13 @@ consumer = EventConsumer(
     session_factory=async_session_maker,
 )
 
+
 async def on_session_booked(envelope, db_session):  # runs inside a transaction
     ...
 
+
 consumer.register("SessionBooked", on_session_booked)
-await consumer.start(settings.rabbitmq_url)            # stop() on shutdown
+await consumer.start(settings.rabbitmq_url)  # stop() on shutdown
 ```
 
 - Durable queue `<service>.events` bound to the given routing keys, manual ack, prefetch 10.
@@ -194,6 +201,7 @@ The `processed_events` table is `ProcessedEvent` on `EventsBase.metadata`. Inclu
 ```python
 # alembic/env.py
 from tutorlink_common.events import EventsBase
+
 target_metadata = [Base.metadata, EventsBase.metadata]
 ```
 
@@ -205,14 +213,17 @@ target_metadata = [Base.metadata, EventsBase.metadata]
 # tests/conftest.py
 pytest_plugins = ["tutorlink_common.pytest_plugin"]
 
+
 @pytest.fixture
 def app():
     return create_service_app()
+
 
 # tests/test_sessions.py
 async def test_confirm(client_factory):
     tutor = await client_factory(sub=tutor_id, roles=("tutor",))
     response = await tutor.post(f"/api/bookings/sessions/{session_id}/confirm")
+
 
 async def test_requires_token(anon_client):
     assert (await anon_client.get("/api/bookings/sessions")).status_code == 401
