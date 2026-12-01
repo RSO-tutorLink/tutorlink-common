@@ -1,8 +1,9 @@
 # tutorlink-common
 
 Shared Python library for the Tutor Link microservices: application factory (health, metrics,
-error handling, JSON logs), Keycloak JWT auth, errors and pagination, RabbitMQ events and test
-helpers. Specification: `infrastructure/docs/SPEC.md` section 3 and 16.3; contract:
+error handling, JSON logs), Keycloak JWT auth, errors and pagination, RabbitMQ events, retry and
+circuit breaker, and test helpers. Specification: `infrastructure/docs/SPEC.md` sections 3, 16.3
+and 16.6; contract:
 `infrastructure/docs/zasnova-api.md` sections 2 and 9.
 
 ## Installation
@@ -11,7 +12,7 @@ In a service's `pyproject.toml` pin a tag:
 
 ```toml
 dependencies = [
-    "tutorlink-common @ git+https://github.com/RSO-tutorLink/tutorlink-common@v0.1.0",
+    "tutorlink-common @ git+https://github.com/RSO-tutorLink/tutorlink-common@v0.2.0",
 ]
 ```
 
@@ -206,6 +207,30 @@ target_metadata = [Base.metadata, EventsBase.metadata]
 ```
 
 `claim_event(session, event_id) -> bool` is available for custom consumers.
+
+### Resilience (retry and circuit breaker)
+
+Wrap every call to another service or external system (SPEC 16.6):
+
+```python
+from tutorlink_common import CircuitBreaker, CircuitOpenError, resilient_call, retry_call
+
+user_service = CircuitBreaker("user-service")  # one instance per target and process
+
+response = await resilient_call(user_service, http.get, f"/internal/users/{user_id}/contact")
+await retry_call(aiosmtplib.send, message, hostname="mailpit", port=1025)  # retry only
+```
+
+- `retry_call` retries only transient failures (`is_transient`: timeouts, connection errors,
+  HTTP 502/503/504, gRPC `UNAVAILABLE`/`DEADLINE_EXCEEDED`), at most 3 attempts with 0.2 s, 0.4 s …
+  back-off. 4xx is never retried. The last exception is re-raised.
+- `CircuitBreaker` opens after 5 consecutive transient failures, then raises `CircuitOpenError`
+  without calling for 30 s, lets one trial call through (`half_open`) and closes on success.
+  Non-transient errors (e.g. 404) count as a healthy answer. State is exported as the gauge
+  `circuit_breaker_state{target}` (0 closed, 1 open, 2 half_open); opening logs
+  `circuit_breaker_opened`.
+- `resilient_call(breaker, fn, ...)` = breaker around retry (an exhausted retry sequence is one
+  failure). Map `CircuitOpenError` and the re-raised error to the service's `503` code.
 
 ### Testing helpers
 
