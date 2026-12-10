@@ -232,6 +232,27 @@ await retry_call(aiosmtplib.send, message, hostname="mailpit", port=1025)  # ret
 - `resilient_call(breaker, fn, ...)` = breaker around retry (an exhausted retry sequence is one
   failure). Map `CircuitOpenError` and the re-raised error to the service's `503` code.
 
+### gRPC (Catalog)
+
+The contract is `proto/catalog.proto` (zasnova-api, section 4). Catalog Service is the server,
+Booking Service the client; both import the same generated stubs:
+
+```python
+from tutorlink_common.proto import catalog_pb2, catalog_pb2_grpc
+
+# server (catalog-service): subclass catalog_pb2_grpc.CatalogServicer
+# client (booking-service):
+stub = catalog_pb2_grpc.CatalogStub(channel)
+reply = await stub.GetTutorOffer(catalog_pb2.GetTutorOfferRequest(tutor_id=str(tutor_id)))
+```
+
+The stubs are generated once and committed. After changing the `.proto`, regenerate them from the
+repository root (needs `grpcio-tools` from the dev group):
+
+```bash
+./scripts/gen_proto.sh
+```
+
 ### Testing helpers
 
 ```python

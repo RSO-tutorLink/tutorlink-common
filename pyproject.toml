@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "tutorlink-common"
-version = "0.2.0"
-description = "Shared library for Tutor Link microservices (app factory, auth, errors, pagination, events, resilience, testing)."
+version = "0.3.0"
+description = "Shared library for Tutor Link microservices (app factory, auth, errors, pagination, events, resilience, testing, gRPC stubs)."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -20,6 +20,8 @@ dependencies = [
     "asyncpg==0.32.0",
     "httpx==0.29.0",
     "tenacity==9.2.1",
+    "grpcio==1.86.0",
+    "protobuf==7.37.0",
 ]
 
 [dependency-groups]
@@ -28,6 +30,7 @@ dev = [
     "pytest-asyncio==1.5.0",
     "ruff==0.17.6",
     "testcontainers[postgres,rabbitmq]==4.15.0",
+    "grpcio-tools==1.86.0",
 ]
 
 [tool.hatch.build.targets.wheel]
@@ -43,6 +46,8 @@ markers = ["integration: tests that need Docker (testcontainers)"]
 target-version = "py312"
 line-length = 100
 src = ["src", "tests"]
+# generirani gRPC stubi (scripts/gen_proto.sh)
+extend-exclude = ["src/tutorlink_common/proto/catalog_pb2*"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "ASYNC"]

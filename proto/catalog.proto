@@ -1,0 +1,22 @@
+// gRPC pogodba Catalog Service (zasnova-api, razdelek 4).
+// Strežnik: catalog-service (:50051). Odjemalec: booking-service.
+// Po spremembi te datoteke ponovno zaženi scripts/gen_proto.sh.
+syntax = "proto3";
+
+package tutorlink.catalog;
+
+service Catalog {
+  // Booking ob ustvarjanju rezervacije preveri inštruktorja, predmete in ceno.
+  rpc GetTutorOffer (GetTutorOfferRequest) returns (TutorOfferReply);
+}
+
+message GetTutorOfferRequest {
+  string tutor_id = 1;  // UUID inštruktorja (Keycloak sub)
+}
+
+message TutorOfferReply {
+  bool exists = 1;               // false, če ponudba ne obstaja (ostala polja so prazna)
+  repeated string subjects = 2;  // slugi predmetov, npr. "matematika"
+  double price_per_hour = 3;
+  string display_name = 4;
+}
