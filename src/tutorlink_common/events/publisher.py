@@ -3,6 +3,7 @@
 Publish only **after** the database transaction has been committed.
 """
 
+import asyncio
 import logging
 from typing import Any, Protocol
 
@@ -15,6 +16,16 @@ from tutorlink_common.logging import get_request_id
 logger = logging.getLogger("tutorlink_common.events.publisher")
 
 REQUEST_ID_HEADER = "x-request-id"
+DEFAULT_PUBLISH_TIMEOUT = 3.0
+
+
+def is_connection_open(connection: AbstractRobustConnection | None) -> bool:
+    """``True`` while there is a live connection to the broker.
+
+    A robust connection that lost the broker keeps reconnecting: ``is_closed`` stays ``False``
+    (it means closed for good), only ``connected`` is cleared until the broker is back.
+    """
+    return connection is not None and not connection.is_closed and connection.connected.is_set()
 
 
 class EventPublisher(Protocol):
@@ -39,9 +50,16 @@ def build_message(envelope: EventEnvelope) -> aio_pika.Message:
 
 
 class RabbitMQPublisher:
-    def __init__(self, url: str, exchange_name: str = EXCHANGE_NAME) -> None:
+    def __init__(
+        self,
+        url: str,
+        exchange_name: str = EXCHANGE_NAME,
+        *,
+        publish_timeout: float = DEFAULT_PUBLISH_TIMEOUT,
+    ) -> None:
         self.url = url
         self.exchange_name = exchange_name
+        self.publish_timeout = publish_timeout
         self._connection: AbstractRobustConnection | None = None
         self._exchange: AbstractExchange | None = None
 
@@ -60,16 +78,22 @@ class RabbitMQPublisher:
 
     @property
     def is_connected(self) -> bool:
-        return self._connection is not None and not self._connection.is_closed
+        return is_connection_open(self._connection)
 
     async def publish(
         self, routing_key: str, event_type: str, data: dict[str, Any]
     ) -> EventEnvelope:
+        """Publish one event and wait for the broker to confirm it.
+
+        Raises ``TimeoutError`` if the broker does not answer within ``publish_timeout``
+        seconds, and a connection error at once if the broker is down.
+        """
         validate_event(routing_key, event_type)
         if self._exchange is None:
             raise RuntimeError("RabbitMQPublisher.connect() was not called")
         envelope = EventEnvelope.new(event_type, data)
-        await self._exchange.publish(build_message(envelope), routing_key=routing_key)
+        async with asyncio.timeout(self.publish_timeout):
+            await self._exchange.publish(build_message(envelope), routing_key=routing_key)
         logger.info(
             "event_published",
             extra={

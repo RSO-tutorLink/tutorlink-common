@@ -22,7 +22,7 @@ from tutorlink_common.events.envelope import (
     EventEnvelope,
 )
 from tutorlink_common.events.models import claim_event
-from tutorlink_common.events.publisher import REQUEST_ID_HEADER
+from tutorlink_common.events.publisher import REQUEST_ID_HEADER, is_connection_open
 from tutorlink_common.logging import request_id_var
 
 logger = logging.getLogger("tutorlink_common.events.consumer")
@@ -61,7 +61,7 @@ class EventConsumer:
 
     @property
     def is_connected(self) -> bool:
-        return self._connection is not None and not self._connection.is_closed
+        return is_connection_open(self._connection)
 
     def register(self, event_type: str, handler: EventHandler) -> None:
         self._handlers[event_type] = handler
