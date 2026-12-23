@@ -20,7 +20,7 @@ from tutorlink_common.resilience import (
 )
 from tutorlink_common.settings import CommonSettings
 
-__version__ = "0.2.0"
+__version__ = "0.3.1"
 
 __all__ = [
     "AppError",

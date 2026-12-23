@@ -12,7 +12,7 @@ In a service's `pyproject.toml` pin a tag:
 
 ```toml
 dependencies = [
-    "tutorlink-common @ git+https://github.com/RSO-tutorLink/tutorlink-common@v0.2.0",
+    "tutorlink-common @ git+https://github.com/RSO-tutorLink/tutorlink-common@v0.3.1",
 ]
 ```
 
@@ -81,6 +81,9 @@ app.include_router(sessions_router)
   `status`, `duration_ms` for the access log). `request_id` comes from `X-Request-ID` or is
   generated, and is echoed in the response. Health/metrics requests are logged at DEBUG.
 - error handlers (below). CORS is not added (Traefik handles it).
+
+`check_rabbitmq(publisher, consumer)` fails while a client has no connection to the broker (also while
+it is reconnecting) and passes again after the reconnect.
 
 `check_mongo(client)` works with `pymongo.AsyncMongoClient` (the library does not depend on pymongo).
 
@@ -166,6 +169,9 @@ await publisher.publish("session.booked", "SessionBooked", {...})
 
 Messages go to the durable topic exchange `tutorlink.events`, persistent, `application/json`,
 `message_id = event_id`, with the current `request_id` in the `x-request-id` header.
+`publish` waits for the broker's confirmation for at most `publish_timeout` seconds (default 3) and then
+raises `TimeoutError`; if the broker is down it raises at once. The data is already committed, so
+catch and log the error instead of failing the request.
 Type your dependency as `EventPublisher` (protocol) so tests can inject `FakePublisher`.
 
 **Consuming** (PostgreSQL services):

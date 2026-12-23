@@ -1,5 +1,6 @@
 """Integration fixtures (Docker via testcontainers). Skipped when Docker is not reachable."""
 
+import asyncio
 from collections.abc import AsyncIterator, Iterator
 
 import pytest
@@ -43,13 +44,29 @@ def postgres_url() -> Iterator[str]:
 
 
 @pytest.fixture(scope="session")
-def rabbitmq_url() -> Iterator[str]:
+def rabbitmq_container():
     from testcontainers.community.rabbitmq import RabbitMqContainer
 
     with RabbitMqContainer("rabbitmq:3.13-alpine") as container:
-        host = container.get_container_host_ip()
-        port = container.get_exposed_port(5672)
-        yield f"amqp://guest:guest@{host}:{port}/"
+        yield container
+
+
+@pytest.fixture(scope="session")
+def rabbitmq_url(rabbitmq_container) -> str:
+    host = rabbitmq_container.get_container_host_ip()
+    port = rabbitmq_container.get_exposed_port(5672)
+    return f"amqp://guest:guest@{host}:{port}/"
+
+
+@pytest.fixture
+def rabbitmqctl(rabbitmq_container):
+    """Run ``rabbitmqctl``; ``stop_app``/``start_app`` simulate an outage (the port stays)."""
+
+    async def run(command: str) -> None:
+        result = await asyncio.to_thread(rabbitmq_container.exec, ["rabbitmqctl", command])
+        assert result.exit_code == 0, result.output
+
+    return run
 
 
 @pytest.fixture

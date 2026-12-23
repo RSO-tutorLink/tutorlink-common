@@ -1,3 +1,4 @@
+import asyncio
 import json
 import uuid
 from contextlib import asynccontextmanager
@@ -6,6 +7,7 @@ from datetime import UTC, datetime, timedelta, timezone
 import aio_pika
 import pytest
 
+from tutorlink_common import check_rabbitmq
 from tutorlink_common.events import (
     EVENT_ROUTING_KEYS,
     EventConsumer,
@@ -119,6 +121,46 @@ async def test_publish_rejects_events_outside_contract(publisher, routing_key, e
 async def test_publish_requires_connect():
     with pytest.raises(RuntimeError):
         await RabbitMQPublisher("amqp://unused/").publish("session.booked", "SessionBooked", {})
+
+
+async def test_publish_gives_up_on_an_unresponsive_broker():
+    class HangingExchange:
+        async def publish(self, message, routing_key):
+            await asyncio.Event().wait()
+
+    pub = RabbitMQPublisher("amqp://unused/", publish_timeout=0.05)
+    pub._exchange = HangingExchange()  # type: ignore[assignment]
+
+    async with asyncio.timeout(5):
+        with pytest.raises(TimeoutError):
+            await pub.publish("session.booked", "SessionBooked", BOOKED)
+
+
+class FakeConnection:
+    def __init__(self, *, connected: bool, is_closed: bool) -> None:
+        self.is_closed = is_closed
+        self.connected = asyncio.Event()
+        if connected:
+            self.connected.set()
+
+
+@pytest.mark.parametrize(
+    ("connection", "expected"),
+    [
+        (None, False),
+        (FakeConnection(connected=True, is_closed=False), True),
+        (FakeConnection(connected=False, is_closed=False), False),  # reconnecting
+        (FakeConnection(connected=False, is_closed=True), False),
+    ],
+    ids=["not-started", "open", "reconnecting", "closed"],
+)
+async def test_rabbitmq_check_follows_the_connection(connection, expected):
+    publisher = RabbitMQPublisher("amqp://unused/")
+    consumer = Harness().consumer
+    publisher._connection = consumer._connection = connection
+
+    assert await check_rabbitmq(publisher)() is expected
+    assert await check_rabbitmq(consumer)() is expected
 
 
 async def test_fake_publisher_records_events():

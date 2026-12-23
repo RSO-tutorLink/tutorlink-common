@@ -28,7 +28,10 @@ def check_postgres(engine: AsyncEngine) -> ReadinessCheck:
 
 
 def check_rabbitmq(*clients: _HasConnection) -> ReadinessCheck:
-    """Pass the RabbitMQPublisher and/or EventConsumer instances of the service."""
+    """Pass the RabbitMQPublisher and/or EventConsumer instances of the service.
+
+    Fails while a client is reconnecting and passes again once the connection is back.
+    """
 
     async def check() -> bool:
         return all(client.is_connected for client in clients)
