@@ -303,6 +303,9 @@ ruff check . && ruff format --check .
 Integration tests (`tests/integration`) start PostgreSQL 16 and RabbitMQ 3.13 with
 testcontainers.
 
+GitHub Actions runs the same checks for every pull request to `dev` or `main`
+(`.github/workflows/ci.yml`).
+
 ## Releases
 
 Change → PR into `dev` → tag (`v0.1.0`, `v0.2.0`, …) → bump the tag in each service in its own PR.
